@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Exact package versions are recorded in packages.lock.json; the CI restore step runs with locked mode. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+</Project>

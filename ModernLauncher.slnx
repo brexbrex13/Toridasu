@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/ModernLauncher/ModernLauncher.csproj" />
+  <Project Path="tests/ModernLauncher.Tests/ModernLauncher.Tests.csproj" />
+</Solution>

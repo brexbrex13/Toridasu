@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <ApplicationIcon>Assets/Toridasu.ico</ApplicationIcon>
+    <Version>0.5.0</Version>
+    <Product>Toridasu</Product>
+    <AssemblyTitle>Toridasu</AssemblyTitle>
+    <!-- Restore for the published runtime too, so one lock file serves build and publish. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Fluent controls (MIT). Version is pinned; see packages.lock.json and THIRD-PARTY-NOTICES.txt. -->
+    <PackageReference Include="WPF-UI" Version="[4.3.0]" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>
