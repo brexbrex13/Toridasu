@@ -95,32 +95,6 @@ internal static class GridChecks
         VerifyOpenAll(check);
         VerifyFolderDepth(check);
         VerifyAges(check);
-        VerifyStartup(check);
-    }
-
-    private static void VerifyStartup(Action<bool, string> check)
-    {
-        // A throwaway key under the test's own branch: the real sign-in list is never touched.
-        const string testRoot = @"Software\ModernLauncherTests";
-        var key = testRoot + @"\Run-" + Guid.NewGuid().ToString("N");
-        const string first = @"C:\apps\ModernLauncher.exe";
-        const string moved = @"D:\moved\ModernLauncher.exe";
-        try
-        {
-            check(!ModernLauncher.Windows.StartupRegistration.IsEnabled(key), "startup is off until chosen");
-            ModernLauncher.Windows.StartupRegistration.RefreshIfEnabled(first, key);
-            check(!ModernLauncher.Windows.StartupRegistration.IsEnabled(key), "refresh never turns startup on");
-            ModernLauncher.Windows.StartupRegistration.Enable(first, key);
-            using (var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key))
-                check(run?.GetValue("ModernLauncher") as string == "\"" + first + "\" --startup",
-                    "startup entry runs the exe hidden in the tray");
-            ModernLauncher.Windows.StartupRegistration.RefreshIfEnabled(moved, key);
-            using (var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key))
-                check(run?.GetValue("ModernLauncher") as string == "\"" + moved + "\" --startup", "startup entry follows a moved exe");
-            ModernLauncher.Windows.StartupRegistration.Disable(key);
-            check(!ModernLauncher.Windows.StartupRegistration.IsEnabled(key), "startup can be turned off");
-        }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(testRoot, throwOnMissingSubKey: false); }
     }
 
     private static void VerifyAges(Action<bool, string> check)

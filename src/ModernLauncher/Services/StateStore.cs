@@ -24,10 +24,6 @@ internal sealed class StateStore
         FilePath = filePath ?? DefaultFilePath();
     }
 
-    /// <summary>Where builds before 2026-11-07 kept data; read once to bring it into the data folder.</summary>
-    public static string LegacyFilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModernLauncher", "launcher.json");
-
     /// <summary>Everything is kept in the "data" folder next to the exe, so the app folder can simply be copied.</summary>
     public static string DataFolder => Path.Combine(
         Environment.ProcessPath is { } exe && Path.GetDirectoryName(exe) is { } folder ? folder : AppContext.BaseDirectory, "data");
@@ -37,59 +33,7 @@ internal sealed class StateStore
     public bool IsDefaultLocation => string.Equals(Path.GetFullPath(FilePath), Path.GetFullPath(DefaultFilePath()),
         StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The old folder the last <see cref="PrepareDataFolder"/> copied from, or null.</summary>
-    public string? ImportedFrom { get; private set; }
-
-    /// <summary>
-    /// Creates the data folder. When it holds nothing yet and older data exists, copies that data and its Library in.
-    /// The old copy is left as it was; nothing is ever overwritten.
-    /// </summary>
-    public void PrepareDataFolder(string legacyFile)
-    {
-        var folder = Path.GetDirectoryName(FilePath)!;
-        ImportedFrom = null;
-        var empty = !Directory.Exists(folder) || !Directory.EnumerateFileSystemEntries(folder).Any();
-        if (empty && File.Exists(legacyFile))
-        {
-            CopyData(legacyFile, folder);
-            ImportedFrom = Path.GetDirectoryName(legacyFile);
-        }
-        Directory.CreateDirectory(folder);
-    }
-
-    /// <summary>Copies a data file and its Library into an empty folder. Refuses to overwrite anything.</summary>
-    public static string CopyData(string sourceFile, string targetFolder)
-    {
-        var target = Path.Combine(targetFolder, "launcher.json");
-        if (Directory.Exists(targetFolder) && Directory.EnumerateFileSystemEntries(targetFolder).Any())
-            throw new IOException("コピー先の data フォルダが空ではありません。上書きしないため中止しました: " + targetFolder);
-        if (Directory.Exists(targetFolder)) Directory.Delete(targetFolder);
-        var sourceFolder = Path.GetDirectoryName(sourceFile)!;
-        var staging = targetFolder + ".copying";
-        if (Directory.Exists(staging)) Directory.Delete(staging, true);
-        Directory.CreateDirectory(staging);
-        try
-        {
-            if (File.Exists(sourceFile)) File.Copy(sourceFile, Path.Combine(staging, "launcher.json"));
-            var library = Path.Combine(sourceFolder, "Library");
-            if (Directory.Exists(library)) CopyFolder(library, Path.Combine(staging, "Library"));
-            // Appear as "data" only once complete, so a half copy is never picked up at startup.
-            Directory.Move(staging, targetFolder);
-        }
-        catch
-        {
-            if (Directory.Exists(staging)) Directory.Delete(staging, true);
-            throw;
-        }
-        return target;
-    }
-
-    private static void CopyFolder(string source, string destination)
-    {
-        Directory.CreateDirectory(destination);
-        foreach (var file in Directory.EnumerateFiles(source)) File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
-        foreach (var folder in Directory.EnumerateDirectories(source)) CopyFolder(folder, Path.Combine(destination, Path.GetFileName(folder)));
-    }
+    public void PrepareDataFolder() => Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
 
     public LauncherState Load()
     {
@@ -180,7 +124,49 @@ internal sealed class StateStore
         }
         if (!state.Pages.Any(p => p.Id == state.ActivePageId))
             state.ActivePageId = state.Pages[0].Id;
+        MapPaths(state, saving: false);
         return state;
+    }
+
+    // Only use relative paths inside the app's own directory. Keep runtime paths absolute
+    // so the shell, search and layout code never depend on the process working directory.
+    private void MapPaths(LauncherState state, bool saving)
+    {
+        var data = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(FilePath))!);
+        var root = data.Name.Equals("data", StringComparison.OrdinalIgnoreCase) ? data.Parent?.FullName : null;
+        var assets = new ManagedAssetStore(FilePath);
+        string Map(string path)
+        {
+            if (root is null || string.IsNullOrWhiteSpace(path)) return path;
+            var value = path.Trim().Trim('"');
+            if (saving ? !Path.IsPathFullyQualified(value) : !value.StartsWith(@".\", StringComparison.Ordinal))
+                return path;
+            try
+            {
+                var full = Path.GetFullPath(value, root);
+                var relative = Path.GetRelativePath(root, full);
+                if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(@"..\", StringComparison.Ordinal))
+                    return path;
+                return saving ? @".\" + (relative == "." ? "" : relative) : full;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return path;
+            }
+        }
+
+        if (state.FilerPath is { } filer) state.FilerPath = Map(filer);
+        foreach (var page in state.Pages)
+        {
+            foreach (var window in page.Layout) window.Target = Map(window.Target);
+            foreach (var item in page.Groups.SelectMany(g => g.Items))
+            {
+                item.Target = !saving && item.ManagedAssetPath is { } asset
+                    ? assets.AssetPath(asset) ?? "" : Map(item.Target);
+                if (item.OpenWith is { } program) item.OpenWith = Map(program);
+                if (item.WorkingFolder is { } working) item.WorkingFolder = Map(working);
+            }
+        }
     }
 
     public static LauncherState Clone(LauncherState state)
@@ -195,7 +181,9 @@ internal sealed class StateStore
 
         try
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(state, Options));
+            var portable = Clone(state);
+            MapPaths(portable, saving: true);
+            File.WriteAllText(temp, JsonSerializer.Serialize(portable, Options));
             if (_backupVersion is int version && File.Exists(FilePath))
             {
                 // Keep the original pre-migration bytes in addition to the rolling backup.

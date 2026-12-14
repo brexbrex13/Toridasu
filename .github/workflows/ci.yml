@@ -22,9 +22,16 @@ jobs:
       - run: dotnet restore ModernLauncher.slnx --locked-mode
       - run: dotnet build ModernLauncher.slnx -c Release --no-restore -warnaserror
       - run: dotnet run --project tests/ModernLauncher.Tests -c Release --no-build -- artifacts/tests
-      - run: dotnet publish src/ModernLauncher/ModernLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -p:AssemblyName=Toridasu -p:RootNamespace=ModernLauncher -o artifacts/toridasu
-      - name: Check packaged startup without retaining binaries
+      - run: dotnet publish src/ModernLauncher/ModernLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=None -p:DebugSymbols=false -p:AssemblyName=Toridasu -p:RootNamespace=ModernLauncher -o artifacts/portable/Toridasu
+      - name: Check portable ZIP without retaining binaries
         shell: pwsh
         run: |
-          $app = Start-Process -FilePath ./artifacts/toridasu/Toridasu.exe -ArgumentList '--verify-package' -WindowStyle Hidden -PassThru
+          $ErrorActionPreference = 'Stop'
+          Compress-Archive -LiteralPath artifacts/portable/Toridasu -DestinationPath artifacts/Toridasu-win-x64.zip
+          Expand-Archive artifacts/Toridasu-win-x64.zip -DestinationPath 'artifacts/移動先 1'
+          $dir = 'artifacts/移動先 1/Toridasu'
+          if (!(Test-Path "$dir/wpfgfx_cor3.dll") -or (Test-Path "$dir/data")) { throw 'Invalid package' }
+          $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = "$pwd/artifacts/extraction-check"
+          $app = Start-Process -FilePath "$dir/Toridasu.exe" -ArgumentList '--verify-package' -WindowStyle Hidden -PassThru
           if (!$app.WaitForExit(30000) -or $app.ExitCode -ne 0) { throw 'Startup check failed' }
+          if (Test-Path $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR) { throw 'Unexpected native DLL extraction' }

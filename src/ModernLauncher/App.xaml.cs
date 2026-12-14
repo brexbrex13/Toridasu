@@ -24,9 +24,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        // Development only: run against a separate data folder so real data is never read or
-        // migrated. Single-instance hand-off and URL registration are skipped so the installed
-        // copy is not affected.
+        // Development only: isolate test data and bypass the running instance.
         if (Environment.GetEnvironmentVariable("MODERNLAUNCHER_DATA_DIR") is { Length: > 0 } dataDir)
         {
             base.OnStartup(e);
@@ -50,18 +48,8 @@ public partial class App : System.Windows.Application
         }
 
         base.OnStartup(e);
-        try
-        {
-            if (Environment.ProcessPath is { } executable) UrlProtocolRegistration.RefreshIfRegistered(executable);
-        }
-        catch (Exception) { /* Links are optional; never block startup on the registry. */ }
-        try
-        {
-            if (Environment.ProcessPath is { } executable) StartupRegistration.RefreshIfEnabled(executable);
-        }
-        catch (Exception) { /* Never block startup on the registry. */ }
-        // Started by Windows at sign-in: stay in the tray until called.
-        var startHidden = link is null && e.Args.Contains(StartupRegistration.StartupArgument);
+        // Keep accepting explicit --startup arguments without touching Windows registrations.
+        var startHidden = link is null && e.Args.Contains("--startup");
         var main = new MainWindow { StartHidden = startHidden };
         if (startHidden) { main.ShowActivated = false; main.Opacity = 0; }
         main.Show();

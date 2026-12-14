@@ -1,6 +1,5 @@
 using System.Windows;
 using ModernLauncher.Services;
-using ModernLauncher.Windows;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using MenuItem = System.Windows.Controls.MenuItem;
 
@@ -59,58 +58,39 @@ public partial class MainWindow
         }
     }
 
-    private void AddLinkMenu(ContextMenu menu, Guid pageId, Guid? folderId, string header = "リンク", bool arrange = false)
+    private void AddLinkMenu(ContextMenu menu, Guid pageId, Guid? folderId, string header = "起動コマンド", bool arrange = false)
     {
         var links = new MenuItem { Header = header };
         var what = folderId.HasValue ? "このフォルダ" : "このタブ";
-        var copy = new MenuItem { Header = what + "を開くリンクをコピー",
-            ToolTip = "ほかのアプリのメモなどに貼ると、そこからこの" + (folderId.HasValue ? "フォルダ" : "タブ") + "を開けます" };
-        copy.Click += (_, _) => CopyDeskLink(pageId, folderId, false);
-        var file = new MenuItem { Header = what + "を開くショートカットを作る",
-            ToolTip = "リンクを貼れないアプリ向け。ショートカット（.url）を作り、その場所をコピーします" };
-        file.Click += (_, _) => CopyDeskLink(pageId, folderId, true);
+        var copy = new MenuItem { Header = what + "を開くコマンドをコピー",
+            ToolTip = "Windows ショートカットのリンク先に貼り付けて使えます。アプリの移動後は再作成してください。" };
+        copy.Click += (_, _) => CopyDeskCommand(pageId, folderId);
         links.Items.Add(copy);
-        links.Items.Add(file);
         if (arrange)
         {
-            // Opens the workspace and, after asking, arranges its screen layout.
-            links.Items.Add(new System.Windows.Controls.Separator());
-            var arrangeCopy = new MenuItem { Header = "画面を並べるリンクをコピー",
-                ToolTip = "開くと、確認のうえ、このタブの画面配置どおりに窓を並べます" };
-            arrangeCopy.Click += (_, _) => CopyDeskLink(pageId, null, false, arrange: true);
-            var arrangeFile = new MenuItem { Header = "画面を並べるショートカットを作る",
-                ToolTip = "リンクを貼れないアプリ向け。ショートカット（.url）を作り、その場所をコピーします" };
-            arrangeFile.Click += (_, _) => CopyDeskLink(pageId, null, true, arrange: true);
+            var arrangeCopy = new MenuItem { Header = "画面を並べるコマンドをコピー",
+                ToolTip = "実行すると、確認のうえ、このタブの画面配置どおりに窓を並べます。" };
+            arrangeCopy.Click += (_, _) => CopyDeskCommand(pageId, null, arrange: true);
             links.Items.Add(arrangeCopy);
-            links.Items.Add(arrangeFile);
         }
         menu.Items.Add(links);
     }
 
-    private void CopyDeskLink(Guid pageId, Guid? folderId, bool asFile, bool arrange = false)
+    internal static string DeskCommand(string executable, string link) => $"\"{executable}\" \"{link}\"";
+
+    private void CopyDeskCommand(Guid pageId, Guid? folderId, bool arrange = false)
     {
         try
         {
             var page = _state.Pages.First(p => p.Id == pageId);
             var folder = folderId.HasValue ? page.Groups.First(g => g.Id == folderId) : null;
-            var url = DeskLink.Build(page, folder, arrange);
-            // Register the scheme only once someone actually uses links (HKCU, no admin rights).
-            if (!_preview && Environment.ProcessPath is { } executable)
-                UrlProtocolRegistration.Register(executable);
-            var copied = url;
-            if (asFile)
-            {
-                var label = (folder is null ? page.Name : page.Name + " - " + folder.Name) + (arrange ? "（画面を並べる）" : "");
-                copied = Assets.WriteDeskLink(folder?.Id ?? page.Id, label, url).FullPath;
-            }
-            System.Windows.Clipboard.SetText(copied);
-            SetStatus(asFile
-                ? "ショートカットを作り、その場所をコピーしました。メモなどにファイルとして貼ると、そこから開けます。"
-                : "リンクをコピーしました。メモなどに貼ると、そこから開けます。");
+            var executable = Environment.ProcessPath ?? throw new InvalidOperationException("実行ファイルが見つかりません。");
+            System.Windows.Clipboard.SetText(DeskCommand(executable, DeskLink.Build(page, folder, arrange)));
+            SetStatus("起動コマンドをコピーしました。ショートカットのリンク先に貼り付けてください。");
         }
         catch (Exception ex)
         {
-            SetStatus("リンクを作成できません: " + ex.Message, persistent: true);
+            SetStatus("起動コマンドをコピーできません: " + ex.Message, persistent: true);
         }
     }
 }

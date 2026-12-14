@@ -59,37 +59,6 @@ internal sealed class ManagedAssetStore
         }
     }
 
-    /// <summary>
-    /// Writes a <c>.url</c> file pointing at a <c>modernlauncher:</c> link, so apps that only accept
-    /// file links can still open a workspace. One file per workspace/folder ID; re-creating overwrites it.
-    /// </summary>
-    public Asset WriteDeskLink(Guid id, string displayName, string url)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(url);
-        var invalid = Path.GetInvalidFileNameChars();
-        var cleaned = new string((displayName ?? "").Select(c => invalid.Contains(c) || c is '/' or '\\' ? '_' : c).ToArray())
-            .Trim().TrimEnd('.', ' ');
-        if (cleaned.Length > 60) cleaned = cleaned[..60].TrimEnd('.', ' ');
-        if (cleaned.Length == 0 || ReservedNames.Contains(cleaned)) cleaned = "desk";
-        var name = SanitizeFilename(cleaned + " (" + id.ToString("N")[..8] + ").url");
-        EnsureRoot();
-        var folder = Path.Combine(_root, "links");
-        CreateDirectoryInside(folder);
-        var destination = Path.Combine(folder, name);
-        var partial = destination + "." + Guid.NewGuid().ToString("N") + ".partial";
-        try
-        {
-            File.WriteAllText(partial, "[InternetShortcut]\r\nURL=" + url + "\r\n", new System.Text.UTF8Encoding(false));
-            File.Move(partial, destination, overwrite: true);
-        }
-        catch
-        {
-            try { if (File.Exists(partial)) File.Delete(partial); } catch { }
-            throw;
-        }
-        return new Asset(Path.GetRelativePath(_root, destination), destination);
-    }
-
     public Asset ImportScript(string source)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
@@ -107,12 +76,19 @@ internal sealed class ManagedAssetStore
 
     public string? Resolve(string relative)
     {
+        var path = AssetPath(relative);
+        return File.Exists(path) ? path : null;
+    }
+
+    // Missing files stay tied to this copy, even when the original drive is still connected.
+    public string? AssetPath(string relative)
+    {
         try
         {
             if (!TryParseAssetPath(relative, out var category, out var id, out var name)) return null;
             var path = Path.GetFullPath(Path.Combine(_root, category, id, name));
             if (!IsInside(_root, path) || HasReparsePoint(_root, path)) return null;
-            return File.Exists(path) ? path : null;
+            return path;
         }
         catch { return null; }
     }

@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <ApplicationIcon>Assets/Toridasu.ico</ApplicationIcon>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <Product>Toridasu</Product>
     <AssemblyTitle>Toridasu</AssemblyTitle>
     <!-- Restore for the published runtime too, so one lock file serves build and publish. -->

@@ -81,11 +81,11 @@ public partial class MainWindow : Window
     {
         if (!_preview && _store.IsDefaultLocation)
         {
-            try { _store.PrepareDataFolder(StateStore.LegacyFilePath); }
+            try { _store.PrepareDataFolder(); }
             catch (Exception ex)
             {
                 System.Windows.MessageBox.Show(
-                    "data フォルダを用意できません。exe を書き込める場所（Program Files 以外）に置いてください。\n" +
+                    "data フォルダを用意できません。Toridasu フォルダごと書き込める場所に移動してください。\n" +
                     StateStore.DataFolder + "\n" + ex.Message, "Toridasu", MessageBoxButton.OK, MessageBoxImage.Error);
                 RequestExit();
                 return;
@@ -137,8 +137,6 @@ public partial class MainWindow : Window
                 SetStatus(_store.MigrationMoved > 0
                     ? $"新しい配置方式へ移行しました。重なっていた {_store.MigrationMoved} 件を近くの空きマスへ移しました。"
                     : "新しい配置方式へ移行しました。", persistent: _store.MigrationMoved > 0);
-            if (_store.ImportedFrom is { } old)
-                SetStatus("以前の保存先のデータを data フォルダへ引き継ぎました。元のフォルダは不要なら削除できます: " + old, persistent: true);
             if (_pendingLink is { } pendingLink)
             {
                 _pendingLink = null;
@@ -147,7 +145,7 @@ public partial class MainWindow : Window
             if (_preview) return;
             var problem = ApplyCallSettings();
             if (problem is not null) SetStatus(problem, persistent: true);
-            else if (!_store.MigratedFrom.HasValue && _store.ImportedFrom is null) SetStatus("準備完了 · " + CallHint());
+            else if (!_store.MigratedFrom.HasValue) SetStatus("準備完了 · " + CallHint());
             if (StartHidden)
             {
                 HideLauncher();
