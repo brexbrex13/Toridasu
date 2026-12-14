@@ -33,7 +33,7 @@ internal static class Program
             // Opens and moves real Explorer windows, so it runs only when asked for (not in CI).
             if (Environment.GetEnvironmentVariable("MODERNLAUNCHER_REAL_LAYOUT") == "1") { MeasureRealLayout(folder); return 0; }
             VerifySingleInstance();
-            VerifyDeskLinks(folder);
+            VerifyDeskLinks();
             var path = Path.Combine(folder, "launcher.json");
             var store = new StateStore(path);
             ModernLauncher.Tests.AssetStoreChecks.Run(folder, Check);
@@ -151,7 +151,7 @@ internal static class Program
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 
-    private static void VerifyDeskLinks(string folder)
+    private static void VerifyDeskLinks()
     {
         var state = ModernLauncher.Tests.Fixtures.Sample();
         DeskLayout.EnsureRoots(state);
@@ -193,24 +193,9 @@ internal static class Program
         Check(DeskLink.FindInArguments(new[] { "--flag", "MODERNLAUNCHER://open?workspace=" + page.Id }) is not null &&
             DeskLink.FindInArguments(new[] { "--verify-package" }) is null, "link argument is found in the command line");
 
-        var assets = new ManagedAssetStore(Path.Combine(folder, "links-data", "launcher.json"));
-        var first = assets.WriteDeskLink(other.Id, other.Name + "?:*", workspaceLink);
-        var again = assets.WriteDeskLink(other.Id, other.Name + "?:*", workspaceLink);
-        Check(first.FullPath == again.FullPath && first.RelativePath.StartsWith("links") &&
-            File.ReadAllText(first.FullPath) == "[InternetShortcut]\r\nURL=" + workspaceLink + "\r\n" &&
-            Directory.GetFiles(Path.GetDirectoryName(first.FullPath)!).Length == 1,
-            "link file is a stable .url with unsafe name characters replaced");
-
-        var keyPath = @"Software\Classes\modernlauncher-test-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            Check(UrlProtocolRegistration.RegisteredCommand(keyPath) is null, "scheme is not registered until a link is used");
-            UrlProtocolRegistration.Register(@"C:\Old\ModernLauncher.exe", keyPath);
-            UrlProtocolRegistration.RefreshIfRegistered(@"C:\New Folder\ModernLauncher.exe", keyPath);
-            Check(UrlProtocolRegistration.RegisteredCommand(keyPath) == "\"C:\\New Folder\\ModernLauncher.exe\" \"%1\"",
-                "per-user scheme registration follows a moved executable");
-        }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(keyPath, false); }
+        const string executable = @"D:\持ち運び アプリ\Toridasu.exe";
+        Check(MainWindow.DeskCommand(executable, folderLink) == "\"" + executable + "\" \"" + folderLink + "\"",
+            "portable shortcut quotes the executable and passes the entire link as one argument");
     }
 
     private static void VerifySingleInstance()
@@ -1433,9 +1418,9 @@ internal static class Program
             layoutTab.ToolTip?.ToString()?.Contains("画面配置あり（窓 2 個）") == true &&
             layoutTab.ContextMenu!.Items.OfType<MenuItem>().Select(m => m.Header as string).Contains("今の画面配置を記憶する…") &&
             layoutTab.ContextMenu.Items.OfType<MenuItem>().First(m => m.Header as string == "便利な機能").Items.OfType<MenuItem>()
-                .Any(m => m.Header as string == "画面を並べるリンクをコピー") &&
+                .Any(m => m.Header as string == "画面を並べるコマンドをコピー") &&
             !layoutTab.ContextMenu.Items.OfType<MenuItem>().Any(m => m.Header as string is "ワークスペースを追加…" or "画面を並べる"),
-            "a tab with a screen layout is marked; its menu remembers the screen and offers a link that arranges it");
+            "a tab with a screen layout is marked; its menu remembers the screen and offers a command that arranges it");
 
         // The arranging link opens the workspace and asks before starting anything.
         var arrangeLink = DeskLink.Build(store.Load().Pages.First(p => p.Id == layoutPage), null, arrange: true);
@@ -1687,28 +1672,71 @@ internal static class Program
             "Ctrl+A picks everything on the desk");
         Check(window.ClearSelection() && window.Selection.Count == 0, "the selection can be cleared");
 
-        // Data folder: created when missing; older data is copied in once, the original stays, nothing is overwritten.
+        VerifyPortableData(Path.GetDirectoryName(store.FilePath)!);
+    }
+
+    private static void VerifyPortableData(string folder)
+    {
         Check(StateStore.DefaultFilePath() == Path.Combine(StateStore.DataFolder, "launcher.json") &&
             Path.GetDirectoryName(StateStore.DataFolder) == Path.GetDirectoryName(Environment.ProcessPath),
             "data is always kept in the data folder next to the exe");
-        var source = Path.Combine(Path.GetDirectoryName(store.FilePath)!, "legacy-source");
-        Directory.CreateDirectory(Path.Combine(source, "Library", "images"));
-        File.WriteAllText(Path.Combine(source, "launcher.json"), "{}");
-        File.WriteAllText(Path.Combine(source, "Library", "images", "a.png"), "x");
-        var dataFolder = Path.Combine(Path.GetDirectoryName(store.FilePath)!, "exe-folder", "data");
-        var fresh = new StateStore(Path.Combine(dataFolder, "launcher.json"));
-        fresh.PrepareDataFolder(Path.Combine(source, "missing.json"));
-        Check(Directory.Exists(dataFolder) && fresh.ImportedFrom is null && !File.Exists(fresh.FilePath),
-            "a missing data folder is created even when there is nothing to bring in");
-        Directory.Delete(dataFolder);
-        fresh.PrepareDataFolder(Path.Combine(source, "launcher.json"));
-        Check(File.Exists(fresh.FilePath) && File.Exists(Path.Combine(dataFolder, "Library", "images", "a.png")) &&
-            File.Exists(Path.Combine(source, "launcher.json")) && fresh.ImportedFrom == source,
-            "older data and its vault are copied into an empty data folder and the original stays");
-        File.WriteAllText(fresh.FilePath, "{\"keep\":1}");
-        fresh.PrepareDataFolder(Path.Combine(source, "launcher.json"));
-        Check(File.ReadAllText(fresh.FilePath) == "{\"keep\":1}" && fresh.ImportedFrom is null,
-            "existing data in the data folder is never overwritten");
+        static StateStore StoreAt(string root) => new(Path.Combine(root, "data", "launcher.json"));
+        var oldRoot = Path.Combine(folder, "original");
+        var currentRoot = Path.Combine(folder, "作業 1");
+        var nextRoot = Path.Combine(folder, "作業 2");
+        var original = StoreAt(oldRoot);
+        original.PrepareDataFolder();
+        Check(Directory.Exists(Path.Combine(oldRoot, "data")) && !File.Exists(original.FilePath),
+            "a new data folder starts empty");
+
+        // Write a v0.5.0 file directly, before the portable writer has ever touched it.
+        var asset = new ManagedAssetStore(original.FilePath).Create("images", "sample.png", s => s.WriteByte(42));
+        var state = LauncherState.CreateDefault();
+        DeskLayout.EnsureRoots(state);
+        var desk = state.Pages.Single().Groups.Single(g => g.IsDeskRoot);
+        desk.Items.Add(new LauncherItem { Name = "画像", Target = asset.FullPath, ManagedAssetPath = asset.RelativePath });
+        File.WriteAllText(original.FilePath, JsonSerializer.Serialize(state));
+        Directory.Move(oldRoot, currentRoot);
+        Directory.CreateDirectory(Path.GetDirectoryName(asset.FullPath)!);
+        File.WriteAllText(asset.FullPath, "original");
+        var relocated = Path.Combine(currentRoot, "data", "Library", asset.RelativePath);
+        File.Move(relocated, relocated + ".hold");
+        var missing = StoreAt(currentRoot).Load().Pages.Single().Groups.Single(g => g.IsDeskRoot).Items.Single();
+        Check(missing.Target == relocated && !File.Exists(missing.Target), "a missing asset never opens the old copy");
+        File.Move(relocated + ".hold", relocated);
+        var current = StoreAt(currentRoot);
+        current.PrepareDataFolder();
+        var loaded = current.Load();
+        var items = loaded.Pages.Single().Groups.Single(g => g.IsDeskRoot).Items;
+        var managed = items.Single();
+        Check(managed.Target == Path.Combine(currentRoot, "data", "Library", asset.RelativePath) &&
+            File.ReadAllBytes(managed.Target).Single() == 42, "legacy vault links follow the moved data folder");
+
+        var work = Directory.CreateDirectory(Path.Combine(currentRoot, "資料")).FullName;
+        var document = Path.Combine(work, "一覧.txt");
+        var tool = Path.Combine(currentRoot, "tool.exe");
+        var external = Path.Combine(currentRoot + "-outside", "一覧.txt");
+        File.WriteAllText(document, "test");
+        File.WriteAllText(tool, "");
+        loaded.FilerPath = tool;
+        loaded.Pages.Single().Layout.Add(new LayoutWindow { Target = document });
+        items.Add(new LauncherItem { Name = "一覧", Target = document, OpenWith = tool, WorkingFolder = work });
+        items.Add(new LauncherItem { Name = "外部", Target = external });
+        items.Add(new LauncherItem { Name = "Web", Target = "https://example.com/" });
+        current.Save(loaded);
+        Check(items[1].Target == document && loaded.FilerPath == tool, "saving keeps runtime paths usable");
+        Directory.Move(currentRoot, nextRoot);
+        var moved = StoreAt(nextRoot).Load();
+        var page = moved.Pages.Single();
+        var links = page.Groups.Single(g => g.IsDeskRoot).Items;
+        var local = links.Single(i => i.Name == "一覧");
+        Check(local.Target == Path.Combine(nextRoot, "資料", "一覧.txt") && page.Layout.Single().Target == local.Target &&
+            local.OpenWith == Path.Combine(nextRoot, "tool.exe") && moved.FilerPath == local.OpenWith &&
+            local.WorkingFolder == Path.Combine(nextRoot, "資料"), "local files, layout and program options move with the launcher");
+        Check(links.Single(i => i.Name == "外部").Target == external && links.Single(i => i.Name == "Web").Target == "https://example.com/",
+            "a sibling sharing the folder-name prefix and a web link stay unchanged");
+        Check(links.Single(i => i.Name == "画像").Target == Path.Combine(nextRoot, "data", "Library", asset.RelativePath),
+            "vault links survive a second move after saving");
     }
 
     private static void VerifyConfirmDialog(MainWindow window, string output)

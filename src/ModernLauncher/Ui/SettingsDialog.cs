@@ -14,14 +14,14 @@ internal sealed record SettingsValues(
     bool DarkTheme, string Theme, string TabPlacement, bool WrapTabs,
     ClickActions Clicks,
     string FolderOpenMode, string? FilerPath, string FilerArguments,
-    bool StartWithWindows, string Hotkey, string MouseCall, bool SwitchToRunning, string ImageOpenMode,
+    string Hotkey, string MouseCall, bool SwitchToRunning, string ImageOpenMode,
     string TabColorStyle = "Fill")
 {
-    public static SettingsValues From(LauncherState state, bool startWithWindows) => new(
+    public static SettingsValues From(LauncherState state) => new(
         state.DarkTheme, state.Theme, state.TabPlacement, state.WrapTabs,
         ClickActions.From(state),
         state.FolderOpenMode, state.FilerPath, state.FilerArguments,
-        startWithWindows, state.Hotkey, state.MouseCall, state.SwitchToRunning, state.ImageOpenMode, state.TabColorStyle);
+        state.Hotkey, state.MouseCall, state.SwitchToRunning, state.ImageOpenMode, state.TabColorStyle);
 
     public void ApplyTo(LauncherState state)
     {
@@ -192,14 +192,11 @@ internal static class SettingsDialog
         System.Windows.Automation.AutomationProperties.SetName(arguments, "ファイラーの引数");
         rows.Children.Add(arguments);
 
-        Section("起動");
-        var startup = Choice("Windows の起動時に起動", new[] { ("する（トレイに常駐）", true), ("しない", false) }, current.StartWithWindows);
-
         Section("データ");
         var location = new TextBlock { Text = data.Location, FontSize = 11, Foreground = DialogTheme.Muted(dialog),
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6), Tag = "DataLocation" };
         rows.Children.Add(new TextBlock { Text = "設定と保管庫は exe の隣の data フォルダに保存しています。" +
-            "exe と data フォルダをまとめてコピーすれば、別の場所やPCへ移せます。", TextWrapping = TextWrapping.Wrap });
+            "移動するときは、アプリを終了し、DLL と data を含むフォルダ全体をコピーしてください。", TextWrapping = TextWrapping.Wrap });
         rows.Children.Add(location);
         var dataButtons = new StackPanel { Orientation = Orientation.Horizontal };
         var openData = new Button { Content = "データフォルダを開く", Height = 30, Padding = new Thickness(12, 2, 12, 2) };
@@ -217,7 +214,7 @@ internal static class SettingsDialog
         {
             result = new SettingsValues(Value<bool>(theme), Value<string>(colors), Value<string>(placement), Value<bool>(wrap),
                 clicks,
-                Value<string>(mode), filer.Text, arguments.Text, Value<bool>(startup),
+                Value<string>(mode), filer.Text, arguments.Text,
                 hotkey, Value<string>(mouse), Value<bool>(running), Value<string>(images), Value<string>(tabColor));
             dialog.Close();
         };

@@ -2,21 +2,13 @@ using System.IO;
 using System.Windows;
 using ModernLauncher.Services;
 using ModernLauncher.Ui;
-using ModernLauncher.Windows;
 
 namespace ModernLauncher;
 
 /// <summary>The settings window: preferences live here, while "…" keeps one-off actions.</summary>
 public partial class MainWindow
 {
-    private bool StartupEnabled()
-    {
-        if (_preview) return false;
-        try { return StartupRegistration.IsEnabled(); }
-        catch (Exception) { return false; }
-    }
-
-    internal SettingsValues CurrentSettings() => SettingsValues.From(_state, StartupEnabled());
+    internal SettingsValues CurrentSettings() => SettingsValues.From(_state);
 
     private void OpenSettings()
     {
@@ -35,10 +27,8 @@ public partial class MainWindow
 
     internal bool ApplySettings(SettingsValues values)
     {
-        var startupChanged = values.StartWithWindows != StartupEnabled();
         var callChanged = values.Hotkey != _state.Hotkey || values.MouseCall != _state.MouseCall;
         var saved = Mutate(s => values.ApplyTo(s), "設定を保存しました");
-        if (saved && startupChanged) SetStartup(values.StartWithWindows);
         if (saved && callChanged && !_preview && ApplyCallSettings() is { } problem) SetStatus(problem, persistent: true);
         return saved;
     }
