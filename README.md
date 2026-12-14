@@ -32,4 +32,4 @@ dotnet publish src/ModernLauncher/ModernLauncher.csproj -c Release -r win-x64 --
 
 配布用の実行ファイルは `artifacts/toridasu/Toridasu.exe` です。テストでは Windows の画面やクリップボードを使用します。
 
-v0.5.0 の公開後にソースを追加しました。この版のソースは [main ブランチ](https://github.com/brexbrex13/Toridasu/tree/main) の初回ソース公開時点を参照してください。
+v0.5.0 の公開後にソースを追加しました。[v0.5.0 のソース](https://github.com/brexbrex13/Toridasu/tree/923205967388ee777848a70c149272059fa248ce)はこちらです。
