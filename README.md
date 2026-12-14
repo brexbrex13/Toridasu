@@ -19,4 +19,17 @@ Windows 11（x64）向けのランチャーです。案件ごとにタブを作�
 
 設定や付箋は EXE と同じ場所の `data` フォルダに保存されます。更新時はアプリを終了して `data` をバックアップし、EXE だけを差し替えてください。
 
-このリポジトリは試用版の配布専用です。GitHub が自動生成する Source code にはアプリ本体は含まれません。
+## ソースからビルドする
+
+Windows 11 x64 と .NET 10 SDK を使います。内部のプロジェクト名は ModernLauncher です。
+
+```powershell
+dotnet restore ModernLauncher.slnx --locked-mode
+dotnet build ModernLauncher.slnx -c Release --no-restore -warnaserror
+dotnet run --project tests/ModernLauncher.Tests -c Release --no-build -- artifacts/tests
+dotnet publish src/ModernLauncher/ModernLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -p:AssemblyName=Toridasu -p:RootNamespace=ModernLauncher -o artifacts/toridasu
+```
+
+配布用の実行ファイルは `artifacts/toridasu/Toridasu.exe` です。テストでは Windows の画面やクリップボードを使用します。
+
+v0.5.0 の公開後にソースを追加しました。[v0.5.0 のソース](https://github.com/brexbrex13/Toridasu/tree/923205967388ee777848a70c149272059fa248ce)はこちらです。

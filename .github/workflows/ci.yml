@@ -1,0 +1,30 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet restore ModernLauncher.slnx --locked-mode
+      - run: dotnet build ModernLauncher.slnx -c Release --no-restore -warnaserror
+      - run: dotnet run --project tests/ModernLauncher.Tests -c Release --no-build -- artifacts/tests
+      - run: dotnet publish src/ModernLauncher/ModernLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -p:AssemblyName=Toridasu -p:RootNamespace=ModernLauncher -o artifacts/toridasu
+      - name: Check packaged startup without retaining binaries
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath ./artifacts/toridasu/Toridasu.exe -ArgumentList '--verify-package' -WindowStyle Hidden -PassThru
+          if (!$app.WaitForExit(30000) -or $app.ExitCode -ne 0) { throw 'Startup check failed' }

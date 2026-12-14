@@ -1,0 +1,24 @@
+# .NET / IDE
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test / publish
+TestResults/
+.coverage/
+coverage/
+artifacts/
+publish/
+*.log
+
+# Local settings and user data
+data/
+*.bak
+*.tmp
+.DS_Store
+Thumbs.db
